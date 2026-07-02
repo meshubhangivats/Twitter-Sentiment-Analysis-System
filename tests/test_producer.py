@@ -1,7 +1,9 @@
 import uuid
 from datetime import datetime
 
-from producer.tweet_producer import TweetGenerator, TOPICS_DATA, USERNAMES
+import pytest
+
+from producer.tweet_producer import TOPICS_DATA, USERNAMES, CsvTweetGenerator
 
 
 class TestTweetGenerator:
@@ -12,9 +14,15 @@ class TestTweetGenerator:
     def test_generate_tweet_has_required_fields(self, tweet_generator):
         tweet = tweet_generator.generate_tweet()
         required_fields = [
-            "id", "text", "username", "topic",
-            "hashtags", "timestamp", "retweet_count",
-            "like_count", "followers_count",
+            "id",
+            "text",
+            "username",
+            "topic",
+            "hashtags",
+            "timestamp",
+            "retweet_count",
+            "like_count",
+            "followers_count",
         ]
         for field in required_fields:
             assert field in tweet, f"Missing field: {field}"
@@ -77,3 +85,31 @@ class TestTweetGenerator:
     def test_generate_tweet_text_contains_hashtag(self, tweet_generator):
         tweet = tweet_generator.generate_tweet()
         assert "#" in tweet["text"]
+
+
+class TestCsvTweetGenerator:
+    def test_csv_tweet_generator_reads_common_text_column(self, tmp_path):
+        csv_path = tmp_path / "tweets.csv"
+        csv_path.write_text(
+            "full_text,username,topic,retweet_count,like_count,followers_count\n"
+            '"Love the launch #ai",analyst,tech,3,12,400\n',
+            encoding="utf-8",
+        )
+
+        generator = CsvTweetGenerator(str(csv_path))
+        tweet = generator.generate_tweet()
+
+        assert tweet["text"] == "Love the launch #ai"
+        assert tweet["username"] == "analyst"
+        assert tweet["topic"] == "tech"
+        assert tweet["hashtags"] == ["#ai"]
+        assert tweet["retweet_count"] == 3
+        assert tweet["like_count"] == 12
+        assert tweet["followers_count"] == 400
+
+    def test_csv_tweet_generator_rejects_missing_text_column(self, tmp_path):
+        csv_path = tmp_path / "tweets.csv"
+        csv_path.write_text("body\nhello\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="text columns"):
+            CsvTweetGenerator(str(csv_path))

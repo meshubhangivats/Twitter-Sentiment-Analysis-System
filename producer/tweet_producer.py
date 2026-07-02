@@ -1,13 +1,23 @@
+import csv
 import json
 import random
 import signal
 import sys
 import time
 import uuid
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import datetime
+from pathlib import Path
 
 from kafka import KafkaProducer
 from kafka.errors import KafkaError
+
+try:
+    from datetime import UTC
+except ImportError:
+    from datetime import timedelta, timezone
+
+    UTC = timezone(timedelta(0))
 
 sys.path.insert(0, ".")
 import config
@@ -89,8 +99,14 @@ TOPICS_DATA = {
             "{policy} discussion continues. No clear consensus yet. {hashtag}",
         ],
         "policies": [
-            "infrastructure bill", "climate policy", "tax reform", "healthcare plan",
-            "education funding", "immigration reform", "trade agreement", "housing bill",
+            "infrastructure bill",
+            "climate policy",
+            "tax reform",
+            "healthcare plan",
+            "education funding",
+            "immigration reform",
+            "trade agreement",
+            "housing bill",
         ],
         "hashtags": ["#politics", "#policy", "#government", "#democracy", "#vote", "#congress"],
     },
@@ -117,8 +133,14 @@ TOPICS_DATA = {
             "Halfway through {show}. It's okay so far, nothing groundbreaking. {hashtag}",
         ],
         "shows": [
-            "The Last of Us", "House of the Dragon", "Severance", "The Bear",
-            "Shogun", "Fallout", "3 Body Problem", "True Detective",
+            "The Last of Us",
+            "House of the Dragon",
+            "Severance",
+            "The Bear",
+            "Shogun",
+            "Fallout",
+            "3 Body Problem",
+            "True Detective",
         ],
         "hashtags": ["#entertainment", "#TV", "#streaming", "#Netflix", "#HBO", "#binge", "#mustwatch"],
     },
@@ -149,11 +171,47 @@ TOPICS_DATA = {
 }
 
 USERNAMES = [
-    "techie_mike", "sarah_codes", "data_ninja42", "cloud_surfer", "alex_tweets",
-    "jane_analyzes", "sports_fan99", "news_watcher", "dev_guru", "pixel_queen",
-    "byte_master", "logic_lover", "stream_king", "ai_enthusiast", "code_warrior",
-    "digital_nomad", "quantum_leap", "meta_thinker", "cyber_sage", "net_explorer",
+    "techie_mike",
+    "sarah_codes",
+    "data_ninja42",
+    "cloud_surfer",
+    "alex_tweets",
+    "jane_analyzes",
+    "sports_fan99",
+    "news_watcher",
+    "dev_guru",
+    "pixel_queen",
+    "byte_master",
+    "logic_lover",
+    "stream_king",
+    "ai_enthusiast",
+    "code_warrior",
+    "digital_nomad",
+    "quantum_leap",
+    "meta_thinker",
+    "cyber_sage",
+    "net_explorer",
 ]
+
+TEXT_COLUMN_CANDIDATES = ("text", "tweet", "content", "full_text")
+TOPIC_COLUMN_CANDIDATES = ("topic", "category", "keyword", "entity")
+USERNAME_COLUMN_CANDIDATES = ("username", "user", "screen_name", "author")
+TIMESTAMP_COLUMN_CANDIDATES = ("timestamp", "created_at", "date", "tweet_created")
+
+
+def _first_matching_column(fieldnames: Iterable[str] | None, candidates: Iterable[str]) -> str | None:
+    normalized = {field.lower().strip(): field for field in fieldnames or []}
+    for candidate in candidates:
+        if candidate in normalized:
+            return normalized[candidate]
+    return None
+
+
+def _parse_count(value: object, default: int = 0) -> int:
+    try:
+        return max(0, int(float(value)))
+    except (TypeError, ValueError):
+        return default
 
 
 class TweetGenerator:
@@ -196,16 +254,80 @@ class TweetGenerator:
             "username": random.choice(USERNAMES),
             "topic": topic,
             "hashtags": [hashtag] + extra_hashtags,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "retweet_count": random.randint(0, 500),
             "like_count": random.randint(0, 2000),
             "followers_count": random.randint(100, 100000),
         }
 
 
+class CsvTweetGenerator:
+    def __init__(self, source_csv: str):
+        self.source_path = Path(source_csv)
+        self.rows = self._load_rows(self.source_path)
+        self.tweet_count = 0
+
+    def _load_rows(self, source_path: Path) -> list[dict[str, object]]:
+        with source_path.open(newline="", encoding="utf-8-sig") as csv_file:
+            reader = csv.DictReader(csv_file)
+            text_column = _first_matching_column(reader.fieldnames, TEXT_COLUMN_CANDIDATES)
+            if text_column is None:
+                expected = ", ".join(TEXT_COLUMN_CANDIDATES)
+                raise ValueError(f"CSV must include one of these text columns: {expected}")
+
+            topic_column = _first_matching_column(reader.fieldnames, TOPIC_COLUMN_CANDIDATES)
+            username_column = _first_matching_column(reader.fieldnames, USERNAME_COLUMN_CANDIDATES)
+            timestamp_column = _first_matching_column(reader.fieldnames, TIMESTAMP_COLUMN_CANDIDATES)
+            rows = []
+
+            for row in reader:
+                text = (row.get(text_column) or "").strip()
+                if not text:
+                    continue
+
+                topic = (row.get(topic_column) or "csv").strip() if topic_column else "csv"
+                username = (row.get(username_column) or "csv_user").strip() if username_column else "csv_user"
+                timestamp = (row.get(timestamp_column) or "").strip() if timestamp_column else ""
+                hashtags = [part for part in text.split() if part.startswith("#")]
+
+                rows.append(
+                    {
+                        "text": text,
+                        "username": username or "csv_user",
+                        "topic": topic or "csv",
+                        "hashtags": hashtags,
+                        "timestamp": timestamp,
+                        "retweet_count": _parse_count(row.get("retweet_count")),
+                        "like_count": _parse_count(row.get("like_count")),
+                        "followers_count": _parse_count(row.get("followers_count"), default=100),
+                    }
+                )
+
+        if not rows:
+            raise ValueError("CSV source has no usable tweet text rows")
+        return rows
+
+    def generate_tweet(self) -> dict:
+        row = random.choice(self.rows)
+        self.tweet_count += 1
+        return {
+            "id": str(uuid.uuid4()),
+            "text": row["text"],
+            "username": row["username"],
+            "topic": row["topic"],
+            "hashtags": row["hashtags"],
+            "timestamp": row["timestamp"] or datetime.now(UTC).isoformat(),
+            "retweet_count": row["retweet_count"],
+            "like_count": row["like_count"],
+            "followers_count": row["followers_count"],
+        }
+
+
 class TweetProducer:
     def __init__(self):
-        self.generator = TweetGenerator()
+        self.generator = (
+            CsvTweetGenerator(config.PRODUCER_SOURCE_CSV) if config.PRODUCER_SOURCE_CSV else TweetGenerator()
+        )
         self.running = False
         self.producer = None
         self._setup_producer()
@@ -233,8 +355,7 @@ class TweetProducer:
 
     def _on_send_success(self, record_metadata):
         logger.debug(
-            f"Tweet delivered to {record_metadata.topic}[{record_metadata.partition}] "
-            f"offset={record_metadata.offset}"
+            f"Tweet delivered to {record_metadata.topic}[{record_metadata.partition}] offset={record_metadata.offset}"
         )
 
     def _on_send_error(self, exc):
