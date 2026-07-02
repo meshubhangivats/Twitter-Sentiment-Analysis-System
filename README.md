@@ -93,12 +93,26 @@ All settings are configurable via environment variables (see `config.py`):
 | `KAFKA_ANALYZED_TOPIC` | `analyzed-tweets` | Topic for analyzed tweets |
 | `KAFKA_CONSUMER_GROUP` | `sentiment-analyzers` | Consumer group ID |
 | `PRODUCER_RATE` | `10` | Tweets generated per second |
+| `PRODUCER_SOURCE_CSV` | empty | Optional CSV source for replaying real tweet exports |
 | `SENTIMENT_POSITIVE_THRESHOLD` | `0.05` | Score above = positive |
 | `SENTIMENT_NEGATIVE_THRESHOLD` | `-0.05` | Score below = negative |
 | `VADER_WEIGHT` | `0.7` | Weight for VADER score |
 | `TEXTBLOB_WEIGHT` | `0.3` | Weight for TextBlob score |
 | `SQLITE_DB_PATH` | `data/tweets.db` | Database file path |
 | `DASHBOARD_REFRESH_INTERVAL` | `2` | Dashboard refresh (seconds) |
+
+### Replay a CSV Export
+
+By default, the producer generates simulated tweets so the stack runs without API keys.
+Place the CSV in `data/`, then set `PRODUCER_SOURCE_CSV` to replay it instead:
+
+```bash
+PRODUCER_SOURCE_CSV=/app/data/tweetclaw-export.csv make up
+```
+
+The producer accepts a tweet text column named `text`, `tweet`, `content`, or
+`full_text`. Optional metadata columns include `username`, `topic`, `created_at`,
+`retweet_count`, `like_count`, and `followers_count`.
 
 ## Makefile Commands
 
