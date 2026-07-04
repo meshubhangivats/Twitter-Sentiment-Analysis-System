@@ -12,6 +12,8 @@ KAFKA_REPLICATION_FACTOR = int(os.getenv("KAFKA_REPLICATION_FACTOR", "1"))
 # Producer Configuration
 PRODUCER_RATE = float(os.getenv("PRODUCER_RATE", "10"))  # tweets per second
 PRODUCER_BATCH_SIZE = int(os.getenv("PRODUCER_BATCH_SIZE", "16384"))
+XQUIK_EXPORT_PATH = os.getenv("XQUIK_EXPORT_PATH", "")
+XQUIK_EXPORT_LOOP = os.getenv("XQUIK_EXPORT_LOOP", "").lower() in {"1", "true", "yes"}
 
 # Sentiment Analysis Configuration
 SENTIMENT_POSITIVE_THRESHOLD = float(os.getenv("SENTIMENT_POSITIVE_THRESHOLD", "0.05"))
