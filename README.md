@@ -25,11 +25,11 @@ A scalable real-time sentiment analysis pipeline that processes streaming social
 
 ## Features
 
-- **High-throughput streaming** — Kafka-based message passing with configurable partitions and consumer groups
-- **NLP sentiment analysis** — Weighted combination of VADER (optimized for social media) and TextBlob
-- **Real-time dashboard** — Auto-refreshing Streamlit UI with Plotly charts
-- **Scalable design** — Horizontal scaling via Kafka consumer groups and partitioned topics
-- **Simulated data source** — Realistic tweet generation across 5 topics with no API keys required
+- **High-throughput streaming** - Kafka-based message passing with configurable partitions and consumer groups
+- **NLP sentiment analysis** - Weighted combination of VADER (optimized for social media) and TextBlob
+- **Real-time dashboard** - Auto-refreshing Streamlit UI with Plotly charts
+- **Scalable design** - Horizontal scaling via Kafka consumer groups and partitioned topics
+- **Simulated data source** - Realistic tweet generation across 5 topics with no API keys required
 
 ## Prerequisites
 
@@ -49,6 +49,18 @@ make up
 ```
 
 That's it. Docker Compose handles Kafka, topic creation, the producer, consumer, and dashboard.
+
+### Replay an Xquik export
+
+The producer can replay a JSON, JSONL, or CSV export into the existing Kafka
+topic. This keeps demos deterministic while preserving the synthetic generator
+as the default.
+
+```bash
+XQUIK_EXPORT_PATH=./exports/xquik.jsonl python producer/tweet_producer.py
+```
+
+Set `XQUIK_EXPORT_LOOP=true` when you want the export to repeat like a stream.
 
 ### Other Commands
 
@@ -133,8 +145,8 @@ The 3 partitions on `raw-tweets` allow up to 3 parallel consumer instances in th
 
 The pipeline uses a weighted combination of two NLP models:
 
-- **VADER** (70% weight) — Rule-based, optimized for social media text, handles emojis, slang, and punctuation emphasis
-- **TextBlob** (30% weight) — Pattern-based, provides polarity and subjectivity scores
+- **VADER** (70% weight) - Rule-based, optimized for social media text, handles emojis, slang, and punctuation emphasis
+- **TextBlob** (30% weight) - Pattern-based, provides polarity and subjectivity scores
 
 **Classification thresholds:**
 - Combined score > 0.05 → **Positive**
@@ -145,13 +157,13 @@ The pipeline uses a weighted combination of two NLP models:
 
 The Streamlit dashboard (http://localhost:8501) displays:
 
-1. **Metrics** — Total tweets, current throughput, positive/negative percentages
-2. **Sentiment distribution** — Donut chart of positive/negative/neutral split
-3. **Sentiment over time** — Line chart tracking sentiment trends per minute
-4. **Throughput** — Bar chart showing tweets processed per minute
-5. **Top hashtags** — Most frequent hashtags in the time window
-6. **Topic distribution** — Tweet volume by topic category
-7. **Recent tweets** — Color-coded table with sentiment labels and scores
+1. **Metrics** - Total tweets, current throughput, positive/negative percentages
+2. **Sentiment distribution** - Donut chart of positive/negative/neutral split
+3. **Sentiment over time** - Line chart tracking sentiment trends per minute
+4. **Throughput** - Bar chart showing tweets processed per minute
+5. **Top hashtags** - Most frequent hashtags in the time window
+6. **Topic distribution** - Tweet volume by topic category
+7. **Recent tweets** - Color-coded table with sentiment labels and scores
 
 ## Teardown
 

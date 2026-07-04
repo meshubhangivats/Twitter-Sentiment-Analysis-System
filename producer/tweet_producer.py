@@ -11,6 +11,7 @@ from kafka.errors import KafkaError
 
 sys.path.insert(0, ".")
 import config
+from producer.xquik_export import load_xquik_tweets
 from utils.logger import get_logger
 
 logger = get_logger("tweet-producer")
@@ -208,8 +209,21 @@ class TweetProducer:
         self.generator = TweetGenerator()
         self.running = False
         self.producer = None
+        self.xquik_tweets = self._load_xquik_tweets()
+        self.xquik_index = 0
         self._setup_producer()
         self._setup_signals()
+
+    def _load_xquik_tweets(self):
+        if not config.XQUIK_EXPORT_PATH:
+            return []
+
+        tweets = load_xquik_tweets(config.XQUIK_EXPORT_PATH)
+        logger.info(
+            "Loaded Xquik export rows",
+            extra={"rows": len(tweets), "loop": config.XQUIK_EXPORT_LOOP},
+        )
+        return tweets
 
     def _setup_producer(self):
         self.producer = KafkaProducer(
@@ -240,6 +254,19 @@ class TweetProducer:
     def _on_send_error(self, exc):
         logger.error(f"Failed to deliver tweet: {exc}")
 
+    def _next_tweet(self):
+        if not self.xquik_tweets:
+            return self.generator.generate_tweet()
+
+        tweet = dict(self.xquik_tweets[self.xquik_index])
+        self.xquik_index += 1
+        if self.xquik_index >= len(self.xquik_tweets):
+            if config.XQUIK_EXPORT_LOOP:
+                self.xquik_index = 0
+            else:
+                self.running = False
+        return tweet
+
     def run(self, rate: float = None):
         rate = rate or config.PRODUCER_RATE
         interval = 1.0 / rate
@@ -250,7 +277,7 @@ class TweetProducer:
 
         try:
             while self.running:
-                tweet = self.generator.generate_tweet()
+                tweet = self._next_tweet()
 
                 future = self.producer.send(
                     config.KAFKA_RAW_TOPIC,
